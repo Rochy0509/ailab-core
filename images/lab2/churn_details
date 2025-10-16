@@ -1,0 +1,70 @@
+Logistic Regression on Customer Churn - Analysis
+Metrics Overview
+Accuracy: 81.45% - Correctly predicts churn/retention in 81% of cases. With binary classification, this is solid performance.
+Precision: 65.35% - When predicting churn (class 1), correct 65% of the time. Means 35% false alarms (predicting churn for customers who stay).
+Recall: 20.24% - Critical weakness: Only catches 20% of actual churners. Misses 80% of customers who will leave.
+Specificity: 97.23% - Correctly identifies 97% of customers who stay. Very few false positives.
+F1: 30.91% - Low due to terrible recall. Harmonic mean heavily penalizes the precision-recall imbalance.
+AUC-ROC: 76.11% - Decent discrimination ability. Model can separate churners from non-churners reasonably well across thresholds.
+Key Problem: Precision-Recall Imbalance
+The model is extremely conservative - it almost never predicts churn unless absolutely certain. This creates:
+
+High specificity (97%) - rarely false-alarms loyal customers
+Low recall (20%) - misses most churners
+High overall accuracy (81%) because most customers don't churn anyway
+
+Confusion Matrix Analysis
+Test set:
+
+1546 correctly predicted as "stay" (true negatives)
+83 correctly predicted as "churn" (true positives)
+44 false positives (predicted churn, actually stayed)
+327 false negatives (predicted stay, actually churned) - the disaster
+
+The 327 false negatives vs 83 true positives ratio (4:1) shows the model misses far more churners than it catches.
+Why This Happens: Class Imbalance
+Churn is rare (~20% of customers). The model learns it's "safer" to predict "no churn" because:
+
+Predicting "stay" is correct 80% of the time by default
+False negatives don't hurt accuracy much when churners are minority
+
+ROC Curve: AUC = 0.761
+The curve bows toward top-left (better than random's diagonal), but not dramatically. This moderate AUC reflects the model learns patterns but struggles with edge cases.
+Probability Distribution - Bimodal but Overlapping
+Class 0 (stay): Sharp peak near 0 (low churn probability)
+Class 1 (churn): Spread across 0.2-0.8, peaking around 0.5
+The heavy overlap means many churners get low probabilities (hence the poor recall). The model isn't confident enough to flag them.
+Feature Effects
+Age (Importance: 0.0864) - Strongest predictor
+
+Older customers: Churn probability rises from ~5% to ~90%
+Smooth sigmoid curve shows clear age-based churn pattern
+
+IsActiveMember (Importance: 0.0019) - Inverse relationship
+
+Active members: ~25% churn probability
+Inactive members: ~10% churn probability
+Counterintuitive? May reflect that inactive accounts already "churned" mentally
+
+Geography_Germany (Importance: 0.0018) - Location matters
+
+Non-German customers: ~13% churn probability
+German customers: ~27% churn probability
+Germans churn at double the rate
+
+
+___________________________________________________________________________________________________________________
+
+Linear Regression on Churn (Binary) - Analysis
+R² = 13.65% (Training) / 14.66% (Test)
+Catastrophically low - explains almost nothing. For binary classification, this confirms linear regression is the wrong tool.
+RMSE = 0.37
+On a 0-1 scale, average error of 0.37 means predictions are wildly off. Many predictions likely fall outside [0,1].
+Residuals vs Fitted - Two Bands
+Clear horizontal stripes reveal the binary nature (0 or 1). Linear regression predicting continuous values creates systematic residual patterns at fixed intervals. This violates linearity assumptions completely.
+Q-Q Plot - S-Curve Deviation
+Heavy-tailed distribution. Residuals aren't normal because the target is binary, not continuous.
+Distribution - Acceptable Shape, Wrong Model
+Residuals roughly bell-shaped by coincidence, but this doesn't fix the fundamental problem of using regression for classification.
+Scale-Location - X Pattern
+Severe heteroscedasticity. Variance changes with predicted values because binary outcomes have inherent variance = p(1-p).

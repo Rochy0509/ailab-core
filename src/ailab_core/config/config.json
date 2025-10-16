@@ -1,0 +1,98 @@
+{
+  "model_defaults": {
+    "linear": {
+      "learning_rate": 0.01,
+      "num_iter": 1000
+    },
+    "logistic": {
+      "learning_rate": 0.05,
+      "num_iter": 5000
+    }
+  },
+  "correlation_threshold": 0.30,
+  "datasets": {
+    "cancer": {
+      "path": "dataset/breast_cancer/data.csv",
+      "target": "diagnosis",
+      "display": "Breast Cancer",
+      "column_remove": "id",
+      "target_mapping": {"B": 0.0, "M": 1.0}
+    },
+    "mushroom": {
+      "path": "dataset/mushroom/mushrooms.csv",
+      "target": "class",
+      "display": "Mushroom",
+      "target_mapping": {"e": 0.0, "p": 1.0},
+      "feature_encoding": "one_hot"
+    },
+    "letterR": {
+      "path": "dataset/letter_recognition/letter_recognition.csv",
+      "target": "letter",
+      "display": "Letter Recognition",
+      "target_mapping": "AUTO_LETTERS_A_Z"
+    },
+    "lp1": {
+      "path": "dataset/robot_execution_failures/lp1.data",
+      "target": "target",
+      "display": "Robot Failures LP1",
+      "target_mapping": {
+        "normal": 0.0,
+        "collision": 1.0,
+        "fr_collision": 2.0,
+        "obstruction": 3.0
+      }
+    },
+    "lp2": {
+      "path": "dataset/robot_execution_failures/lp2.data",
+      "target": "target",
+      "display": "Robot Failures LP2",
+      "target_mapping": {
+        "normal": 0.0,
+        "front_col": 1.0,
+        "back_col": 2.0,
+        "left_col": 3.0,
+        "right_col": 4.0
+      }
+    },
+    "lp3": {
+      "path": "dataset/robot_execution_failures/lp3.data",
+      "target": "target",
+      "display": "Robot Failures LP3",
+      "target_mapping": {
+        "ok": 0.0,
+        "slightly_moved": 1.0,
+        "moved": 2.0,
+        "lost": 3.0
+      }
+    },
+    "lp4": {
+      "path": "dataset/robot_execution_failures/lp4.data",
+      "target": "target",
+      "display": "Robot Failures LP4",
+      "target_mapping": {
+        "normal": 0.0,
+        "collision": 1.0,
+        "obstruction": 2.0
+      }
+    },
+    "lp5": {
+      "path": "dataset/robot_execution_failures/lp5.data",
+      "target": "target",
+      "display": "Robot Failures LP5",
+      "target_mapping": {
+        "normal": 0.0,
+        "collision_in_tool": 1.0,
+        "collision_in_part": 2.0,
+        "bottom_collision": 3.0,
+        "bottom_obstruction": 4.0
+      }
+    },
+    "churn": {
+      "path": "dataset/churn_modelling/Churn_Modelling.csv",
+      "target": "Exited",
+      "display": "Churn Modelling",
+      "drop_columns": ["RowNumber", "CustomerId", "Surname"],
+      "feature_encoding": "one_hot"
+    }
+  }
+}

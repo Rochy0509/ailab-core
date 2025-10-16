@@ -1,0 +1,92 @@
+Multinomial Logistic Regression on Robot Failures (4 Classes) - Analysis
+Understanding the Metrics
+Accuracy: Correct predictions / Total predictions. For 4 balanced classes, random = 25%.
+Macro Precision/Recall/F1: Average across all 4 classes equally, regardless of frequency.
+Expected for 4-class problem:
+
+Random: 25%
+Poor: 30-40%
+Decent: 50-70%
+Good: 75-90%
+Excellent: 90%+
+
+Understanding the Plots
+Confusion Matrix: 4×4 grid showing actual vs predicted classes. Strong diagonal = good.
+Top-K Accuracy: For 4 classes, K=2 should capture most predictions if the model is learning.
+Per-Class Accuracy: Shows which of the 4 failure modes are hardest to detect.
+Confidence Distribution: Should peak higher than letter recognition (fewer classes = easier to be confident).
+Correct vs Incorrect Separation: Better separation possible with only 4 classes.
+
+Results Analysis
+Test Accuracy: 66.67%
+2.7× better than random (25%). Moderate performance - model learns patterns but misses 1/3 of cases.
+Perfect Training (100%) vs Test (66.67%) - SEVERE OVERFITTING
+The dramatic gap indicates the model memorized the 70 training samples rather than learning generalizable patterns. With only 70 training samples for 4 classes (~17-18 per class), this is expected.
+Test Metrics:
+
+Macro Precision: 64.58%
+Macro Recall: 67.50%
+Macro F1: 66.01%
+
+All cluster around 65-67%, showing balanced errors across failure types.
+Confusion Matrices:
+Training shows perfect diagonal (no errors). Test shows substantial off-diagonal elements, especially confusions between classes 1 and 2.
+Top-K Accuracy:
+Jumps from 67% (K=1) to nearly 100% (K=2). With only 4 classes, the correct answer is almost always in the top 2 guesses.
+Per-Class Accuracy:
+Class 0 and 3: ~100% (easily distinguished)
+Class 1: ~50% (frequently confused with class 2)
+Class 2: ~20% (most problematic - confused with multiple classes)
+Confidence Distribution:
+Peaks near 1.0 for both training and test - model is highly confident. This contrasts sharply with letter recognition's 0.2-0.3 peaks because 4 classes allow more decisive boundaries.
+Correct vs Incorrect Separation:
+Both cluster near 1.0 confidence. This is concerning - the model is overconfident even when wrong. With only 12 correct and 6 incorrect test predictions, this small sample makes the histogram unreliable.
+Key Issues
+Tiny dataset (70 training, 18 test): Insufficient for robust learning. The 100% training accuracy with 67% test accuracy screams overfitting.
+Class imbalance evident: Per-class accuracy variance suggests some failure modes are rare or poorly represented.
+Overconfidence: Model assigns high probability even to wrong predictions, indicating it hasn't learned proper uncertainty.
+Conclusion
+The model achieves 67% test accuracy but perfect training accuracy indicates overfitting due to the extremely small dataset. For reliable robot failure detection, you'd need:
+
+10-100× more training data
+Regularization to prevent overfitting
+Proper validation set (currently only 18 test samples)
+
+The high confidence on incorrect predictions is dangerous for safety-critical applications like robot monitoring.
+
+___________________________________________________________________________________________________________________
+
+Linear Regression on Robot Failures (4 Classes) - Analysis
+Understanding the Metrics
+R²: Proportion of variance explained. Range: -∞ to 1.0.
+
+0.0 = predicting mean (no learning)
+0.5 = explains half the variance
+1.0 = perfect fit
+
+MSE (Mean Squared Error): Average of squared errors. Lower is better. Scale-dependent.
+RMSE (Root MSE): √MSE. In same units as target. For 4 classes (0-3), RMSE tells average distance from true class.
+Understanding the Plots
+Residuals vs Fitted: Should show random scatter around zero. Patterns = assumption violations.
+Q-Q Plot: Tests if residuals are normally distributed. Points should follow diagonal line.
+Distribution of Residuals: Should match bell curve (red line).
+Scale-Location: Tests constant variance. Should show horizontal scatter.
+
+Results Analysis
+R²: 94.74% (Training) → 62.53% (Test)
+Massive 32-point drop signals severe overfitting. Model memorized 70 training samples but generalizes poorly.
+RMSE: 0.28 (Training) → 0.66 (Test)
+Test predictions are off by ~0.66 classes on average. For 4 classes (0-3), this is substantial - often wrong by an entire class or more.
+Residuals vs Fitted - Banding Pattern
+Discrete horizontal bands at regular intervals reveal the 4-class categorical nature. Linear regression treats classes as continuous when they're not.
+Q-Q Plot - Mostly Linear
+Residuals roughly follow normal distribution except at extremes. Better than letter recognition (26 classes) but still shows slight deviation.
+Distribution - Bimodal
+Training shows central peak (near 0), test shows spread distribution. The bimodal test pattern indicates systematic over/underprediction for certain classes.
+Scale-Location - Random Scatter
+Variance appears relatively constant across predictions, unlike the heteroscedasticity seen in letter recognition. Small sample size (88 total) makes patterns less visible.
+Why Linear Regression Performs Poorly Here
+Ordinal assumption: Linear regression assumes class 2 is "twice as much failure" as class 1. The classes (normal, collision, fr_collision, obstruction) are categorical with no meaningful numeric ordering.
+Overfitting: With only 70 training samples, the model fits noise. The 95% training R² vs 63% test R² confirms this.
+Better than letter recognition (21% R²) because 4 classes create simpler decision boundaries than 26, but still fundamentally wrong approach.
+Comparison to multinomial logistic (67% accuracy): Linear regression's 63% R² isn't directly comparable to classification accuracy, but both struggle with this tiny dataset. The multinomial approach is conceptually correct; linear regression treats categorical data as continuous.
