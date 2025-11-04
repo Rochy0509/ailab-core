@@ -1,4 +1,3 @@
-from pathlib import Path
 from typing import Dict, Tuple
 from utils.load_config import load_config
 
@@ -6,13 +5,45 @@ import numpy as np
 import pandas as pd
 from pandas.api.types import CategoricalDtype, is_object_dtype
 
-from preprocessing.preprocess import load_datasets, clean_dataset, arrange_target, split_dataset, normalize_features
-from utils.utils import corr_report, create_residual_plots, display_metrics, create_initial_visualizations, create_classification_plots, create_effect_plots
-from utils.utils import create_multiclass_plots
-from regression_models.regression_models import linear_regression, Logistic_Regression
-from metrics.metrics import mean_squared_error, r_squared_score, root_mean_square_error, macro_f1, macro_precision, macro_recall
-
+from preprocessing.preprocess import (load_datasets,
+                                       clean_dataset, 
+                                       arrange_target, 
+                                       split_dataset, 
+                                       normalize_features)
+from utils.utils import (
+    corr_report, 
+    create_residual_plots, 
+    display_metrics, 
+    create_initial_visualizations, 
+    create_classification_plots, 
+    create_effect_plots,
+    create_multiclass_plots, 
+    visualize_decision_tree,
+    visualize_naive_bayes_distributions,
+    visualize_knn_neighbors
+)
+from utils.train_module import (train_linear_model, 
+                                train_logistic_model, 
+                                train_decision_tree_model,
+                                train_knn_model,
+                                train_naive_bayes_model)
 DATASETS, LINEAR_DEFAULTS, LOGISTIC_DEFAULTS, DEFAULT_THRESHOLD = load_config()
+
+TREE_DEFAULTS = {
+    "max_depth": 5,
+    "min_samples_split": 2,
+    
+}
+
+KNN_DEFAULTS = {
+    "k": 5,
+    "p": 1,
+    "batch_size": 100,
+}
+
+NB_DEFAULTS = {
+    "var_smoothing": 1e-9,
+}
 
 def prompt_dataset_choice() -> str | None:
     keys = list(DATASETS.keys())
@@ -141,25 +172,13 @@ def prepare_dataframe(dataset_key: str) -> Tuple[pd.DataFrame, str]:
     return processed, target_col
 
 
-def _compute_metrics(y_true, y_pred, prefix: str) -> Tuple[Dict[str, float], np.ndarray, np.ndarray]:
-    yt = np.asarray(y_true)
-    yp = np.asarray(y_pred)
-    metrics = {
-        f"{prefix}_mse": mean_squared_error(yt, yp),
-        f"{prefix}_rmse": root_mean_square_error(yt, yp),
-        f"{prefix}_r2": r_squared_score(yt, yp),
-        f"{prefix}_samples": len(yt),
-    }
-    return metrics, yt, yp
-
-
 def prompt_model_choice(dataset_key: str, target_series: pd.Series) -> str:
     config = DATASETS[dataset_key]
     unique_values = pd.unique(target_series)
     is_binary = len(unique_values) == 2
     n_classes = len(unique_values)
 
-    options = ["linear", "logistic"]
+    options = ["linear", "logistic", "decision_tree", "knn", "naive_bayes"]
 
     default_model = config.get("default_model")
     if default_model not in options:
@@ -173,9 +192,11 @@ def prompt_model_choice(dataset_key: str, target_series: pd.Series) -> str:
                 note = " - binary classification"
             else:
                 note = f" - multi-class classification ({n_classes} classes)"
+        elif opt == "decision_tree":
+            note = " - tree-based classification"
         else:
             note = ""
-        print(f"  [{idx}] {opt.title()} Regression{suffix}{note}")
+        print(f"  [{idx}] {opt.replace('_', ' ').title()}{suffix}{note}")
 
     while True:
         raw = input(f"Select model [default={default_model}]: ").strip().lower()
@@ -189,120 +210,10 @@ def prompt_model_choice(dataset_key: str, target_series: pd.Series) -> str:
         elif raw in options:
             choice = raw
 
-        # Remove the binary check - logistic works for multi-class now
         if choice is not None:
             return choice
 
         print("Invalid selection. Try again.")
-
-
-def train_linear_model(dataset_key: str, X_train_norm, y_train, X_test_norm, y_test):
-    params = LINEAR_DEFAULTS | DATASETS[dataset_key].get("linear_params", {})
-    model = linear_regression(
-        learning_rate=params.get("learning_rate", LINEAR_DEFAULTS["learning_rate"]),
-        num_iter=int(params.get("num_iter", LINEAR_DEFAULTS["num_iter"])),
-    )
-    model.fit(X_train_norm, y_train)
-
-    y_train_pred = model.predict(X_train_norm)
-    y_test_pred = model.predict(X_test_norm)
-
-    train_metrics, yt_tr, yp_tr = _compute_metrics(y_train, y_train_pred, "train")
-    test_metrics, yt_te, yp_te = _compute_metrics(y_test, y_test_pred, "test")
-
-    return train_metrics, test_metrics, yt_tr, yp_tr, yt_te, yp_te, {}, model
-
-
-def train_logistic_model(dataset_key: str, X_train_norm, y_train, X_test_norm, y_test):
-    params = LOGISTIC_DEFAULTS | DATASETS[dataset_key].get("logistic_params", {})
-    n_classes = len(np.unique(y_train))
-    
-    # Select appropriate model
-    if n_classes > 2:
-        from regression_models.regression_models import Multinomial_Logistic_Regression
-        model = Multinomial_Logistic_Regression(
-            learning_rate=params.get("learning_rate", 0.1),
-            num_iter=int(params.get("num_iter", 2000))
-        )
-        is_binary = False
-    else:
-        model = Logistic_Regression(
-            learning_rate=params.get("learning_rate", LOGISTIC_DEFAULTS["learning_rate"]),
-            num_iter=int(params.get("num_iter", LOGISTIC_DEFAULTS["num_iter"]))
-        )
-        is_binary = True
-    
-    # Train model
-    model.fit(X_train_norm, y_train)
-    
-    # Get predictions
-    y_train_pred = model.predict(X_train_norm)
-    y_test_pred = model.predict(X_test_norm)
-    y_train_proba = model.predict_proba(X_train_norm)
-    y_test_proba = model.predict_proba(X_test_norm)
-    
-    from metrics.metrics import confusion_matrix
-    
-    train_cm = confusion_matrix(y_train, y_train_pred)
-    test_cm = confusion_matrix(y_test, y_test_pred)
-    
-    # Binary classification metrics
-    if is_binary:
-        from metrics.metrics import classification_report
-        train_report = classification_report(y_train, y_train_pred, y_train_proba)
-        test_report = classification_report(y_test, y_test_pred, y_test_proba)
-        
-        train_metrics = {
-            **{f'train_{k}': v for k, v in train_report.items()},
-            'train_samples': len(y_train),
-            'train_confusion_matrix': train_cm,
-        }
-        
-        test_metrics = {
-            **{f'test_{k}': v for k, v in test_report.items()},
-            'test_samples': len(y_test),
-            'test_confusion_matrix': test_cm,
-        }
-        
-        extras = {
-            'y_train_proba': y_train_proba,
-            'y_test_proba': y_test_proba,
-        }
-    
-    # Multi-class metrics
-    else:
-        train_acc = np.mean(y_train == y_train_pred)
-        test_acc = np.mean(y_test == y_test_pred)
-        
-        train_metrics = {
-            'train_accuracy': train_acc,
-            'train_macro_precision': macro_precision(y_train, y_train_pred, n_classes),
-            'train_macro_recall': macro_recall(y_train, y_train_pred, n_classes),
-            'train_macro_f1': macro_f1(y_train, y_train_pred, n_classes),
-            'train_samples': len(y_train),
-            'train_confusion_matrix': train_cm,
-        }
-        
-        test_metrics = {
-            'test_accuracy': test_acc,
-            'test_macro_precision': macro_precision(y_test, y_test_pred, n_classes),
-            'test_macro_recall': macro_recall(y_test, y_test_pred, n_classes),
-            'test_macro_f1': macro_f1(y_test, y_test_pred, n_classes),
-            'test_samples': len(y_test),
-            'test_confusion_matrix': test_cm,
-        }
-        
-        extras = {
-            'y_train_proba': y_train_proba,
-            'y_test_proba': y_test_proba,
-        }
-    
-    yt_tr = np.asarray(y_train)
-    yp_tr = np.asarray(y_train_pred)
-    yt_te = np.asarray(y_test)
-    yp_te = np.asarray(y_test_pred)
-    
-    return train_metrics, test_metrics, yt_tr, yp_tr, yt_te, yp_te, extras, model
 
 
 def main() -> None:
@@ -315,12 +226,11 @@ def main() -> None:
         print(f"\nLoading dataset: {DATASETS[dataset_key]['display']}")
         df, target_col = prepare_dataframe(dataset_key)
 
-        # Add initial data visualizations
         print("\nGenerating initial data visualizations...")
         create_initial_visualizations(df, target_col, max_features=8)
 
         model_choice = prompt_model_choice(dataset_key, df[target_col])
-        print(f"Selected model: {model_choice.title()} regression")
+        print(f"Selected model: {model_choice.replace('_', ' ').title()}")
 
         corr_m, corr_to_target = corr_report(
             df,
@@ -347,21 +257,35 @@ def main() -> None:
         print(f"X_test shape: {X_test_norm.shape}")
         print(f"y_test shape: {y_test.shape}")
 
-        trainer = train_linear_model if model_choice == "linear" else train_logistic_model
-        (
-            train_metrics,
-            test_metrics,
-            yt_tr,
-            yp_tr,
-            yt_te,
-            yp_te,
-            extras,
-            model,
-        ) = trainer(dataset_key, X_train_norm, y_train, X_test_norm, y_test)
+        # Get parameters and call appropriate training function
+        if model_choice == "linear":
+            params = LINEAR_DEFAULTS | DATASETS[dataset_key].get("linear_params", {})
+            (train_metrics, test_metrics, yt_tr, yp_tr, yt_te, yp_te, extras, model) = \
+                train_linear_model(X_train_norm, y_train, X_test_norm, y_test, params)
+                
+        elif model_choice == "logistic":
+            params = LOGISTIC_DEFAULTS | DATASETS[dataset_key].get("logistic_params", {})
+            (train_metrics, test_metrics, yt_tr, yp_tr, yt_te, yp_te, extras, model) = \
+                train_logistic_model(X_train_norm, y_train, X_test_norm, y_test, params)
+                
+        elif model_choice == "knn":
+            params = KNN_DEFAULTS | DATASETS[dataset_key].get("knn_params", {})
+            (train_metrics, test_metrics, yt_tr, yp_tr, yt_te, yp_te, extras, model) = \
+                train_knn_model(X_train_norm, y_train, X_test_norm, y_test, params)
+                
+        elif model_choice == "naive_bayes":
+            params = NB_DEFAULTS | DATASETS[dataset_key].get("nb_params", {})
+            (train_metrics, test_metrics, yt_tr, yp_tr, yt_te, yp_te, extras, model) = \
+                train_naive_bayes_model(X_train_norm, y_train, X_test_norm, y_test, params)
+                
+        else:  # decision_tree
+            params = TREE_DEFAULTS | DATASETS[dataset_key].get("tree_params", {})
+            (train_metrics, test_metrics, yt_tr, yp_tr, yt_te, yp_te, extras, model) = \
+                train_decision_tree_model(X_train_norm, y_train, X_test_norm, y_test, params)
 
         display_metrics(train_metrics, test_metrics)
 
-        # Create appropriate plots based on model type
+        # Visualizations based on model type
         if model_choice == "linear":
             train_residuals = yt_tr - yp_tr
             test_residuals = yt_te - yp_te
@@ -371,11 +295,14 @@ def main() -> None:
                 y_test_pred=yp_te,
                 test_residuals=test_residuals,
             )
-        else:  # logistic
-            n_classes = len(np.unique(yt_tr))
             
+        elif model_choice == "decision_tree":
+            feature_names = df_filtered.drop(columns=[target_col]).columns.tolist()
+            print("\nGenerating decision tree visualization...")
+            visualize_decision_tree(model, feature_names, max_depth=5)
+            
+            n_classes = len(np.unique(yt_tr))
             if n_classes == 2:
-                # Binary classification plots
                 create_classification_plots(
                     y_train_true=yt_tr,
                     y_train_pred=yp_tr,
@@ -384,12 +311,48 @@ def main() -> None:
                     y_test_pred=yp_te,
                     y_test_proba=extras['y_test_proba']
                 )
-                # Feature effect plots work for both binary and multi-class
-                feature_names = df_filtered.drop(columns=[target_col]).columns.tolist()
-                print("\nGenerating feature effect plots...")
-                create_effect_plots(model, X_train_norm, feature_names, top_n=6)
             else:
-                # Multi-class classification plots
+                create_multiclass_plots(
+                    y_train_true=yt_tr,
+                    y_train_pred=yp_tr,
+                    y_train_proba=extras['y_train_proba'],
+                    y_test_true=yt_te,
+                    y_test_pred=yp_te,
+                    y_test_proba=extras['y_test_proba'],
+                    n_classes=n_classes
+                )
+        
+        elif model_choice in ["logistic", "knn", "naive_bayes"]:
+            n_classes = len(np.unique(yt_tr))
+            
+            if n_classes == 2:
+                create_classification_plots(
+                    y_train_true=yt_tr,
+                    y_train_pred=yp_tr,
+                    y_train_proba=extras['y_train_proba'],
+                    y_test_true=yt_te,
+                    y_test_pred=yp_te,
+                    y_test_proba=extras['y_test_proba']
+                )
+                
+                # Model-specific visualizations
+                if model_choice == "logistic":
+                    feature_names = df_filtered.drop(columns=[target_col]).columns.tolist()
+                    print("\nGenerating feature effect plots...")
+                    create_effect_plots(model, X_train_norm, feature_names, top_n=6)
+                    
+                elif model_choice == "knn":
+                    print("\nGenerating KNN-specific visualizations...")
+                    feature_names = df_filtered.drop(columns=[target_col]).columns.tolist()
+                    visualize_knn_neighbors(model, X_test_norm, y_test, sample_idx=0,
+                                        feature_indices=(0, 1), feature_names=feature_names)
+                    
+                elif model_choice == "naive_bayes":
+                    feature_names = df_filtered.drop(columns=[target_col]).columns.tolist()
+                    print("\nGenerating Naive Bayes feature distributions...")
+                    visualize_naive_bayes_distributions(model, X_train_norm, y_train, 
+                                                    feature_names, max_features=6)
+            else:
                 create_multiclass_plots(
                     y_train_true=yt_tr,
                     y_train_pred=yp_tr,

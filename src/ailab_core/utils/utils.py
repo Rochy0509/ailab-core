@@ -6,6 +6,10 @@ import pandas as pd
 import seaborn as sns
 from scipy import stats
 from metrics.metrics import confusion_matrix
+import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
+
+from bayesian.bayesian_classifier import Naive_Bayes
 
 
 def visualizer(df):
@@ -445,4 +449,256 @@ def create_multiclass_plots(y_train_true, y_train_pred, y_train_proba,
     ax6.grid(alpha=0.3)
     
     plt.suptitle('Multi-Class Classification Analysis', fontsize=16, y=0.995)
+    plt.show()
+
+
+def visualize_decision_tree(tree, feature_names, class_names=None, max_depth=None, figsize=(20, 12)):
+    
+    class TreeNode:
+        def __init__(self, tree_obj, depth, x, y):
+            self.tree = tree_obj
+            self.depth = depth
+            self.x = x
+            self.y = y
+            self.left_child = None
+            self.right_child = None
+    
+    def count_leaves(node):
+        if node is None:
+            return 0
+        if node.left is None and node.right is None:
+            return 1
+        return count_leaves(node.left) + count_leaves(node.right)
+    
+    def assign_positions(tree_obj, depth, left_bound, right_bound, max_depth_val):
+        if tree_obj is None or (max_depth is not None and depth > max_depth):
+            return None
+        
+        x = (left_bound + right_bound) / 2
+        y = max_depth_val - depth
+        
+        node = TreeNode(tree_obj, depth, x, y)
+        
+        if tree_obj.left is not None and (max_depth is None or depth < max_depth):
+            left_leaves = count_leaves(tree_obj.left)
+            total_leaves = count_leaves(tree_obj)
+            split = left_bound + (right_bound - left_bound) * (left_leaves / max(total_leaves, 1))
+            node.left_child = assign_positions(tree_obj.left, depth + 1, left_bound, split, max_depth_val)
+        
+        if tree_obj.right is not None and (max_depth is None or depth < max_depth):
+            right_leaves = count_leaves(tree_obj.right)
+            total_leaves = count_leaves(tree_obj)
+            split = left_bound + (right_bound - left_bound) * ((total_leaves - right_leaves) / max(total_leaves, 1))
+            node.right_child = assign_positions(tree_obj.right, depth + 1, split, right_bound, max_depth_val)
+        
+        return node
+    
+    def get_feature_name(fkey, feature_names):
+        # If fkey looks like "feature_X", extract index and use feature_names
+        if isinstance(fkey, str) and fkey.startswith('feature_'):
+            try:
+                idx = int(fkey.split('_')[1])
+                if 0 <= idx < len(feature_names):
+                    return feature_names[idx]
+            except (ValueError, IndexError):
+                pass
+        return fkey
+    
+    def get_class_name(class_val, class_names):
+        if class_names is not None:
+            idx = int(class_val)
+            if 0 <= idx < len(class_names):
+                return class_names[idx]
+        return f"Class {int(class_val)}"
+    
+    def plot_node(ax, node, feature_names, class_names):
+        is_leaf = node.tree.left is None and node.tree.right is None
+        
+        if is_leaf:
+            # Leaf node - simplified display
+            class_val = int(node.tree.target)
+            class_label = get_class_name(class_val, class_names)
+            
+            if node.tree.class_distribution:
+                prob = node.tree.class_distribution.get(class_val, 0)
+                text = f"{class_label}\n{prob:.1%}"
+            else:
+                text = class_label
+            
+            color = '#90EE90'  # Light green
+            box_style = 'round,pad=0.3'
+            fontsize = 10
+        else:
+            # Decision node
+            feature = get_feature_name(node.tree.fkey, feature_names)
+            text = f"{feature}\n≤ {node.tree.fval:.3f}"
+            color = '#B0C4DE'  # Light steel blue
+            box_style = 'round,pad=0.3'
+            fontsize = 9
+        
+        bbox = dict(boxstyle=box_style, facecolor=color, edgecolor='black', linewidth=1.5)
+        ax.text(node.x, node.y, text, ha='center', va='center', 
+                bbox=bbox, fontsize=fontsize, fontweight='bold')
+        
+        return is_leaf
+    
+    def plot_edges(ax, parent, child, is_left):
+        if child is None:
+            return
+        
+        ax.plot([parent.x, child.x], [parent.y, child.y], 
+                'k-', linewidth=2, alpha=0.6)
+        
+        mid_x = (parent.x + child.x) / 2
+        mid_y = (parent.y + child.y) / 2
+        label = 'True' if is_left else 'False'
+        ax.text(mid_x, mid_y, label, fontsize=8, 
+                bbox=dict(boxstyle='round,pad=0.2', facecolor='white', edgecolor='gray', alpha=0.8),
+                ha='center', va='center')
+    
+    def traverse_and_plot(ax, node):
+        if node is None:
+            return
+        
+        plot_node(ax, node, feature_names, class_names)
+        
+        if node.left_child:
+            plot_edges(ax, node, node.left_child, True)
+            traverse_and_plot(ax, node.left_child)
+        
+        if node.right_child:
+            plot_edges(ax, node, node.right_child, False)
+            traverse_and_plot(ax, node.right_child)
+    
+    # Calculate tree depth
+    actual_max_depth = max_depth if max_depth is not None else tree.max_depth
+    root_node = assign_positions(tree, 0, 0, 1, actual_max_depth)
+    
+    fig, ax = plt.subplots(figsize=figsize)
+    ax.set_xlim(-0.1, 1.1)
+    ax.set_ylim(-1, actual_max_depth + 1)
+    ax.axis('off')
+    
+    traverse_and_plot(ax, root_node)
+    
+    # Add legend
+    decision_patch = mpatches.Patch(color='#B0C4DE', label='Decision Node (split condition)')
+    leaf_patch = mpatches.Patch(color='#90EE90', label='Leaf Node (prediction)')
+    ax.legend(handles=[decision_patch, leaf_patch], loc='upper right', fontsize=10)
+    
+    # Add info text
+    info_text = f"Tree Depth: {actual_max_depth} | True = Left Branch | False = Right Branch"
+    fig.text(0.5, 0.02, info_text, ha='center', fontsize=10, style='italic')
+    
+    plt.title('Decision Tree Visualization', fontsize=16, fontweight='bold', pad=20)
+    plt.tight_layout()
+    plt.show()
+
+
+def visualize_knn_neighbors(model, X_test, y_test, sample_idx=0, 
+                           feature_indices=(0, 1), feature_names=None, figsize=(10, 8)):
+    # 2D visualization of KNN neighbors for a specific test sample
+    X_test = np.asarray(X_test)
+    y_test = np.asarray(y_test)
+    
+    # Select two features for visualization
+    X_train_2d = model.X_train[:, feature_indices]
+    X_test_2d = X_test[:, feature_indices]
+    test_point = X_test_2d[sample_idx]
+    
+    # Compute distances using only the 2 selected features
+    test_point_full = X_test[sample_idx:sample_idx+1]
+    distances = model._minkowski_distance(test_point_full, model.X_train, model.p)[0]
+    k_indices = np.argsort(distances)[:model.k]
+    k_nearest = X_train_2d[k_indices]
+    max_distance = distances[k_indices[-1]]
+    
+    # Plot
+    fig, ax = plt.subplots(figsize=figsize)
+    
+    # Plot all training points by class
+    for class_val in model.classes_:
+        mask = model.y_train == class_val
+        ax.scatter(X_train_2d[mask, 0], X_train_2d[mask, 1], 
+                  label=f'Class {int(class_val)}', alpha=0.6, s=100,
+                  marker='*' if class_val == model.classes_[0] else '^')
+    
+    # Highlight k-nearest neighbors
+    ax.scatter(k_nearest[:, 0], k_nearest[:, 1], 
+              edgecolors='black', linewidths=2, s=150, 
+              facecolors='none', label=f'K={model.k} Neighbors')
+    
+    # Plot test point
+    ax.scatter(test_point[0], test_point[1], 
+              color='yellow', s=300, marker='o', 
+              edgecolors='black', linewidths=2, 
+              label=f'Test Point (Class {int(y_test[sample_idx])})', zorder=5)
+    
+    # Draw circle around neighbors (approximate)
+    circle = plt.Circle((test_point[0], test_point[1]), 
+                       max_distance * 0.15,  # Scaled for 2D visualization
+                       color='black', fill=False, linestyle='--', linewidth=2)
+    ax.add_patch(circle)
+    
+    # Labels
+    feat_0 = feature_names[feature_indices[0]] if feature_names else f'Feature {feature_indices[0]}'
+    feat_1 = feature_names[feature_indices[1]] if feature_names else f'Feature {feature_indices[1]}'
+    
+    ax.set_xlabel(feat_0, fontsize=12)
+    ax.set_ylabel(feat_1, fontsize=12)
+    ax.set_title(f'KNN Visualization: Finding Neighbors & Voting for Labels\n(K={model.k}, p={model.p})', 
+                fontsize=14, fontweight='bold')
+    ax.legend(loc='best', fontsize=10)
+    ax.grid(alpha=0.3)
+    
+    plt.tight_layout()
+    plt.show()
+
+def visualize_naive_bayes_distributions(model, X_train, y_train, feature_names, 
+                                        max_features=6, figsize=(15, 10)):
+    # Visualize Gaussian distributions for each class
+    
+    if not isinstance(model, Naive_Bayes):
+        print("This visualization is only for Gaussian Naive Bayes")
+        return
+    
+    X_train = np.asarray(X_train)
+    y_train = np.asarray(y_train)
+    n_features = min(X_train.shape[1], max_features)
+    n_cols = 3
+    n_rows = (n_features + n_cols - 1) // n_cols
+    
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=figsize)
+    axes = np.atleast_1d(axes).flatten()  # Always convert to 1D array
+    
+    for feat_idx in range(n_features):
+        ax = axes[feat_idx]
+        
+        # Plot actual data distribution
+        for class_idx, class_val in enumerate(model.classes_):
+            mask = y_train == class_val
+            data = X_train[mask, feat_idx]
+            ax.hist(data, bins=30, alpha=0.3, label=f'Class {int(class_val)} (actual)',
+                   density=True, color=f'C{class_idx}')
+            
+            # Plot learned Gaussian
+            mean = model.means_[class_idx, feat_idx]
+            std = np.sqrt(model.vars_[class_idx, feat_idx])
+            x_range = np.linspace(X_train[:, feat_idx].min(), X_train[:, feat_idx].max(), 100)
+            gaussian = (1 / (std * np.sqrt(2 * np.pi))) * np.exp(-0.5 * ((x_range - mean) / std) ** 2)
+            ax.plot(x_range, gaussian, linewidth=2, label=f'Class {int(class_val)} (model)',
+                   color=f'C{class_idx}')
+        
+        ax.set_xlabel(feature_names[feat_idx])
+        ax.set_ylabel('Density')
+        ax.set_title(f'{feature_names[feat_idx]}')
+        ax.legend(fontsize=8)
+        ax.grid(alpha=0.3)
+    
+    # Hide unused subplots
+    for idx in range(n_features, len(axes)):
+        axes[idx].set_visible(False)
+    
+    plt.suptitle('Naive Bayes: Feature Distributions by Class', fontsize=16, y=1.00)
+    plt.tight_layout()
     plt.show()

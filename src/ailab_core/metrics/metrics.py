@@ -180,3 +180,26 @@ def macro_f1(y_true, y_pred, n_classes):
     prec = macro_precision(y_true, y_pred, n_classes)
     rec = macro_recall(y_true, y_pred, n_classes)
     return 2 * (prec * rec) / (prec + rec) if (prec + rec) > 0 else 0
+
+def tree_depth(tree):
+    if tree.left is None and tree.right is None:
+        return tree.depth
+    
+    left_depth = tree_depth(tree.left) if tree.left else tree.depth
+    right_depth = tree_depth(tree.right) if tree.right else tree.depth
+    
+    return max(left_depth, right_depth)
+
+
+def count_nodes(tree):
+    if tree is None:
+        return 0
+    return 1 + count_nodes(tree.left) + count_nodes(tree.right)
+
+
+def count_leaves(tree):
+    if tree is None:
+        return 0
+    if tree.left is None and tree.right is None:
+        return 1
+    return count_leaves(tree.left) + count_leaves(tree.right)
